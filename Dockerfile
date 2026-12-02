@@ -15,7 +15,7 @@ COPY . .
 RUN CGO_ENABLED=0 GOTOOLCHAIN=local go build -mod=vendor -o bin/workload-controller ./cmd/controller
 
 # Final stage
-FROM registry.access.redhat.com/ubi9/ubi-minimal:latest@sha256:08d4c70f1baf6537a0728656cf7942d561e74a35916509d205b6519861266352
+FROM registry.access.redhat.com/ubi9/ubi-minimal:latest@sha256:8f9823218c47955ba8bb32eb9840a3c0ee5c95a026f301cc96d041afa9fec411
 
 WORKDIR /
 
