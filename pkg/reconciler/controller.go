@@ -65,7 +65,7 @@ func NewController() func(context.Context, configmap.Watcher) *controller.Impl {
 	}
 }
 
-// checkOwnerAndEnqueue only enqueues workloads which have OwnerReference kind as PipelineRun
+// checkOwnerAndEnqueue only enqueues workloads which have OwnerReference kind as PipelineRun.
 func checkOwnerAndEnqueue(impl *controller.Impl) func(obj any) {
 	return func(obj any) {
 		object, err := kmeta.DeletionHandlingAccessor(obj)
