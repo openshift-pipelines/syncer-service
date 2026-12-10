@@ -126,12 +126,6 @@ status: ## Show controller status.
 	kubectl get deployment workload-controller -n syncer-service
 	kubectl get pods -n syncer-service -l app=workload-controller
 
-.PHONY: clean
-clean: ## Clean build artifacts.
-	rm -f bin/workload-controller
-	rm -f cover.out
-	rm -rf vendor/
-
 ##@ Complete workflow
 
 .PHONY: all

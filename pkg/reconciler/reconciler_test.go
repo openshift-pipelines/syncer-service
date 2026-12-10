@@ -449,26 +449,26 @@ func TestValidatePLRAndGetSecretName(t *testing.T) {
 			expectedErrorString: "pipelineruns.tekton.dev \"test-pipeline-run\" is forbidden: I don't want to return pipeline run, I am in bad mood",
 		},
 		{
-			name:                "pipeline run is done",
-			plrName:             "test-pipeline-run",
-			plrNamespace:        pipelineRunNamespace,
-			pipelineRun:         &v1.PipelineRun{
+			name:         "pipeline run is done",
+			plrName:      "test-pipeline-run",
+			plrNamespace: pipelineRunNamespace,
+			pipelineRun: &v1.PipelineRun{
 				ObjectMeta: metav1.ObjectMeta{
 					Name:      pipelineRunName,
 					Namespace: pipelineRunNamespace,
 				},
 			},
-			isPrDone:            true,
+			isPrDone: true,
 			expectedLogSnippets: []string{
 				"retrieved PipelineRun test-namespace/test-pipeline-run successfully from spoke cluster test-cluster",
 				"PipelineRun test-namespace/test-pipeline-run is done on spoke cluster test-cluster",
 			},
 		},
 		{
-			name:                "pipeline run doesn't have git auth secret annotation",
-			plrName:             "test-pipeline-run",
-			plrNamespace:        pipelineRunNamespace,
-			pipelineRun:         &v1.PipelineRun{
+			name:         "pipeline run doesn't have git auth secret annotation",
+			plrName:      "test-pipeline-run",
+			plrNamespace: pipelineRunNamespace,
+			pipelineRun: &v1.PipelineRun{
 				ObjectMeta: metav1.ObjectMeta{
 					Name:      pipelineRunName,
 					Namespace: pipelineRunNamespace,
@@ -480,10 +480,10 @@ func TestValidatePLRAndGetSecretName(t *testing.T) {
 			},
 		},
 		{
-			name:                "pipeline is good",
-			plrName:             "test-pipeline-run",
-			plrNamespace:        pipelineRunNamespace,
-			pipelineRun:         &v1.PipelineRun{
+			name:         "pipeline is good",
+			plrName:      "test-pipeline-run",
+			plrNamespace: pipelineRunNamespace,
+			pipelineRun: &v1.PipelineRun{
 				ObjectMeta: metav1.ObjectMeta{
 					Name:      pipelineRunName,
 					Namespace: pipelineRunNamespace,
@@ -505,7 +505,7 @@ func TestValidatePLRAndGetSecretName(t *testing.T) {
 			fakeKubeClient := fake.NewSimpleClientset()
 			fakeKueueClient := kueuefake.NewSimpleClientset()
 			var spokeTektonClient *tektonfake.Clientset
-			
+
 			if tt.pipelineRun != nil && tt.isPrDone {
 				foo := &apis.Condition{
 					Type:   apis.ConditionSucceeded,
@@ -540,7 +540,7 @@ func TestValidatePLRAndGetSecretName(t *testing.T) {
 				assert.ErrorContains(t, err, tt.expectedErrorString)
 				return
 			}
-		
+
 			for _, logmsg := range tt.expectedLogSnippets {
 				logmsg := log.FilterMessageSnippet(logmsg).TakeAll()
 				assert.Assert(t, len(logmsg) > 0, "log messages", logmsg, log)

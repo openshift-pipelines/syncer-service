@@ -135,7 +135,6 @@ deploy        - Deploy to cluster
 undeploy      - Remove from cluster
 logs          - Show controller logs
 status        - Show controller status
-clean         - Clean build artifacts
 all           - Full workflow: vendor, build, push, deploy
 quick-deploy  - Quick local development cycle
 ```
