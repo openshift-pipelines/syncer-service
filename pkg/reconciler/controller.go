@@ -8,7 +8,6 @@ import (
 	"k8s.io/client-go/informers"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
-	"k8s.io/client-go/tools/cache"
 	"k8s.io/client-go/tools/clientcmd"
 	"knative.dev/pkg/configmap"
 	"knative.dev/pkg/controller"
@@ -70,18 +69,7 @@ func NewController() func(context.Context, configmap.Watcher) *controller.Impl {
 		// the first copy would never reach the spoke cluster.
 		kubeInformer := informers.NewSharedInformerFactory(hubKubeClient, 0)
 		secretInformer := kubeInformer.Core().V1().Secrets()
-		if _, err := secretInformer.Informer().AddEventHandler(cache.ResourceEventHandlerFuncs{
-			AddFunc: func(obj interface{}) {
-				for _, workload := range secretIndex.affectedWorkloads(nil, obj) {
-					impl.EnqueueKey(workload)
-				}
-			},
-			UpdateFunc: func(oldObj, newObj interface{}) {
-				for _, workload := range secretIndex.affectedWorkloads(oldObj, newObj) {
-					impl.EnqueueKey(workload)
-				}
-			},
-		}); err != nil {
+		if _, err := secretInformer.Informer().AddEventHandler(secretChangeEnqueue(secretIndex, impl.EnqueueKey)); err != nil {
 			logger.Panicf("Couldn't register Secret informer event handler: %v", err)
 		}
 

@@ -7,6 +7,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/equality"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/tools/cache"
 )
 
 // secretWatcherIndex maps hub Secrets to the Workloads whose spoke copies
@@ -111,4 +112,22 @@ func (i *secretWatcherIndex) affectedWorkloads(oldObj, newObj interface{}) []typ
 		Namespace: newSecret.Namespace,
 		Name:      newSecret.Name,
 	})
+}
+
+// secretChangeEnqueue returns a hub Secret informer handler that enqueues
+// the Workloads whose spoke copies depend on a Secret whose payload
+// changed. enqueue is the controller work-queue enqueue.
+func secretChangeEnqueue(index *secretWatcherIndex, enqueue func(types.NamespacedName)) cache.ResourceEventHandlerFuncs {
+	return cache.ResourceEventHandlerFuncs{
+		AddFunc: func(obj interface{}) {
+			for _, workload := range index.affectedWorkloads(nil, obj) {
+				enqueue(workload)
+			}
+		},
+		UpdateFunc: func(oldObj, newObj interface{}) {
+			for _, workload := range index.affectedWorkloads(oldObj, newObj) {
+				enqueue(workload)
+			}
+		},
+	}
 }
