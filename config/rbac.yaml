@@ -56,13 +56,17 @@ rules:
       - get
       - list
       - watch
-  # Read source and worker kubeconfig Secrets from the hub cluster
+  # Read, list and watch Secrets on the hub cluster: source and worker
+  # kubeconfig Secrets, and git-auth Secrets whose payload changes must
+  # re-trigger Workload syncs (informers need list/watch).
   - apiGroups:
       - ""
     resources:
       - secrets
     verbs:
       - get
+      - list
+      - watch
   # Permissions for Events (for status reporting)
   - apiGroups:
       - ""
