@@ -62,6 +62,13 @@ vet: ## Run go vet against code.
 test: ## Run tests.
 	go test ./... -coverprofile cover.out
 
+ENVTEST_K8S_VERSION ?= 1.34.0
+
+.PHONY: test-integration
+test-integration: ## Run envtest-based integration tests.
+	KUBEBUILDER_ASSETS="$$(go run sigs.k8s.io/controller-runtime/tools/setup-envtest@release-0.24 use $(ENVTEST_K8S_VERSION) --bin-dir $(LOCALBIN) -p path)" \
+	go test -tags integration ./pkg/... -count=1 -timeout 20m
+
 .PHONY: build
 build: fmt vet ## Build binary.
 	go build -o bin/secret-service ./cmd/controller
