@@ -38,6 +38,7 @@ type Reconciler struct {
 	workloadLister kueuev1beta1lister.WorkloadLister
 	kueueClient    kueueversioned.Interface
 	kueueNamespace string
+	secretIndex    *secretWatcherIndex
 }
 
 var (
@@ -75,6 +76,7 @@ func (r *Reconciler) Reconcile(ctx context.Context, key string) error {
 	if err != nil {
 		if errors.IsNotFound(err) {
 			logger.Debugf("workload %s/%s no longer exists, may be deleted, skipping reconciliation", namespace, name)
+			r.dissociateSecret(types.NamespacedName{Namespace: namespace, Name: name})
 			return nil
 		}
 		logger.Errorf("error getting workload %s/%s: %v", namespace, name, err)
@@ -127,14 +129,27 @@ func (r *Reconciler) Reconcile(ctx context.Context, key string) error {
 		return err
 	}
 
-	secretName, pipelineRun, err := r.validatePLRAndGetSecretName(ctx, spokeTektonClient, ownerPipelineRunReference.Name, workload.GetNamespace(), *workload.Status.ClusterName)
+	secretName, pipelineRun, pipelineRunDone, err := r.validatePLRAndGetSecretName(ctx, spokeTektonClient, ownerPipelineRunReference.Name, workload.GetNamespace(), *workload.Status.ClusterName)
 	if err != nil {
 		return err
+	}
+
+	if pipelineRunDone {
+		r.dissociateSecret(types.NamespacedName{Namespace: namespace, Name: name})
+		return nil
 	}
 
 	if secretName == "" {
 		return nil
 	}
+
+	// Track the hub Secret so a later change (e.g. PaC refreshing an expired
+	// GitHub App token when the queued run is released) re-enqueues this
+	// Workload and the spoke copy is updated before the run clones.
+	r.associateSecret(
+		types.NamespacedName{Namespace: namespace, Name: name},
+		types.NamespacedName{Namespace: pipelineRun.GetNamespace(), Name: secretName},
+	)
 
 	err = r.syncSecretToSpokeCluster(ctx, secretName, *workload.Status.ClusterName, spokeKubeClient, pipelineRun)
 	if err != nil {
@@ -147,33 +162,53 @@ func (r *Reconciler) Reconcile(ctx context.Context, key string) error {
 	return nil
 }
 
-func (r *Reconciler) validatePLRAndGetSecretName(ctx context.Context, spokeTektonClient tektonversioned2.Interface, plrName, plrNamespace, clusterName string) (string, *v1.PipelineRun, error) {
+// validatePLRAndGetSecretName checks the spoke PipelineRun and returns its
+// git-auth secret name. pipelineRunDone is true when the run no longer needs
+// secret syncs.
+func (r *Reconciler) validatePLRAndGetSecretName(ctx context.Context, spokeTektonClient tektonversioned2.Interface, plrName, plrNamespace, clusterName string) (string, *v1.PipelineRun, bool, error) {
 	pipelineRun, err := spokeTektonClient.TektonV1().PipelineRuns(plrNamespace).Get(ctx, plrName, metav1.GetOptions{})
 	if err != nil {
 		if errors.IsNotFound(err) {
 			r.logger.Infof("PipelineRun %s/%s is not created yet on spoke cluster %s, skipping reconciliation: %v", plrNamespace, plrName, clusterName, err)
-			return "", nil, nil
+			return "", nil, false, nil
 		}
 		r.logger.Errorf("error getting PipelineRun %s/%s on spoke cluster %s: %v", plrNamespace, plrName, clusterName, err)
-		return "", nil, err
+		return "", nil, false, err
 	}
 
 	r.logger.Infof("retrieved PipelineRun %s/%s successfully from spoke cluster %s", plrNamespace, plrName, clusterName)
 
 	if pipelineRun.IsDone() {
 		r.logger.Infof("PipelineRun %s/%s is done on spoke cluster %s, skipping reconciliation", plrNamespace, plrName, clusterName)
-		return "", nil, nil
+		return "", nil, true, nil
 	}
 
 	secretName, ok := pipelineRun.GetAnnotations()[gitAuthSecret]
 	if !ok {
 		r.logger.Infof("git auth secret not found for PipelineRun %s/%s on spoke cluster %s", plrNamespace, plrName, clusterName)
-		return "", nil, nil
+		return "", nil, false, nil
 	}
 
 	r.logger.Infof("PipelineRun %s/%s has git auth secret %s", plrNamespace, plrName, secretName)
 
-	return secretName, pipelineRun, nil
+	return secretName, pipelineRun, false, nil
+}
+
+// associateSecret records that the Workload's sync reads the hub Secret, so
+// the controller can re-enqueue the Workload when the Secret payload
+// changes. It is a no-op when no index is configured (tests).
+func (r *Reconciler) associateSecret(workload, secret types.NamespacedName) {
+	if r.secretIndex != nil {
+		r.secretIndex.associate(workload, secret)
+	}
+}
+
+// dissociateSecret drops the Workload's Secret association. It is a no-op
+// when no index is configured (tests).
+func (r *Reconciler) dissociateSecret(workload types.NamespacedName) {
+	if r.secretIndex != nil {
+		r.secretIndex.dissociate(workload)
+	}
 }
 
 func (r *Reconciler) syncSecretToSpokeCluster(ctx context.Context, secretName string, clusterName string, spokeKubeClient kubernetes.Interface, pipelineRun *v1.PipelineRun) error {

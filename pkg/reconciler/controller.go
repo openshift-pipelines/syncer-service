@@ -5,6 +5,7 @@ import (
 	"os"
 
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/informers"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
@@ -41,12 +42,15 @@ func NewController() func(context.Context, configmap.Watcher) *controller.Impl {
 		kueueInformer := kueueinformers.NewSharedInformerFactory(kueueClient, 0)
 		workloadInformer := kueueInformer.Kueue().V1beta1().Workloads()
 
+		secretIndex := newSecretWatcherIndex()
+
 		r := &Reconciler{
 			logger:         logger,
 			hubKubeClient:  hubKubeClient,
 			workloadLister: workloadInformer.Lister(),
 			kueueClient:    kueueClient,
 			kueueNamespace: kueueNamespace,
+			secretIndex:    secretIndex,
 		}
 
 		impl := controller.NewContext(ctx, r, controller.ControllerOptions{
@@ -58,8 +62,20 @@ func NewController() func(context.Context, configmap.Watcher) *controller.Impl {
 			logger.Panicf("Couldn't register Workload informer event handler: %v", err)
 		}
 
-		// Start the informer factory
+		// Watch hub Secrets so that changes to a synced git-auth Secret
+		// (e.g. Pipelines as Code refreshing an expired GitHub App token when
+		// a queued PipelineRun is released) re-enqueue the Workloads whose
+		// spoke copies depend on it. Without this, a refresh landing after
+		// the first copy would never reach the spoke cluster.
+		kubeInformer := informers.NewSharedInformerFactory(hubKubeClient, 0)
+		secretInformer := kubeInformer.Core().V1().Secrets()
+		if _, err := secretInformer.Informer().AddEventHandler(secretChangeEnqueue(secretIndex, impl.EnqueueKey)); err != nil {
+			logger.Panicf("Couldn't register Secret informer event handler: %v", err)
+		}
+
+		// Start the informer factories
 		go kueueInformer.Start(ctx.Done())
+		go kubeInformer.Start(ctx.Done())
 
 		return impl
 	}

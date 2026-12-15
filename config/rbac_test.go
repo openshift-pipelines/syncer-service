@@ -33,7 +33,9 @@ func TestHubCoreRBAC(t *testing.T) {
 
 	want := map[string][]string{
 		"configmaps": {"get", "list", "watch"},
-		"secrets":    {"get"},
+		// The hub Secret informer re-enqueues Workloads when a synced
+		// git-auth Secret payload changes, so it needs list/watch as well.
+		"secrets": {"get", "list", "watch"},
 	}
 	seen := make(map[string]bool, len(want))
 	for _, rule := range role.Rules {

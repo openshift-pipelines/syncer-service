@@ -535,11 +535,12 @@ func TestValidatePLRAndGetSecretName(t *testing.T) {
 				})
 			}
 
-			secretName, _, err := r.validatePLRAndGetSecretName(ctx, spokeTektonClient, tt.plrName, tt.plrNamespace, testClusterName)
+			secretName, _, done, err := r.validatePLRAndGetSecretName(ctx, spokeTektonClient, tt.plrName, tt.plrNamespace, testClusterName)
 			if tt.expectedErrorString != "" {
 				assert.ErrorContains(t, err, tt.expectedErrorString)
 				return
 			}
+			assert.Equal(t, done, tt.isPrDone)
 
 			for _, logmsg := range tt.expectedLogSnippets {
 				logmsg := log.FilterMessageSnippet(logmsg).TakeAll()
